@@ -8,7 +8,6 @@ import { preparationTasks, reminderTime, stepNote, stepNoteKey } from './cooking
 import { openStorage } from './storage.js';
 import { createPantry, pantryMode } from './pantry-ui.js';
 import { addInboxRecipes, readRecipeInbox } from './inbox.js';
-import { recipeCatalogTsv } from './recipe-catalog.js';
 import { area, button, clock, closeControl, dateLabel, empty, field, foodList, h, icon, input, link, photo, readJson, readPhoto, saveFile, select } from './ui.js';
 import { catalog, catalogMatches, catalogResults, cookPage, dishCount, goalLabels, historyPage, home, planSheet, planShoppingLabel, recipePage, reportPage, settingsPage, shoppingPage, timerCard } from './pages.js';
 import { captureDraft, editor, groups, newRecipe, updateDraft } from './editor.js';
@@ -599,21 +598,6 @@ async function onAction(action,id) {
       await change(current=>addShoppingBatch(current,recipe,getPortions(recipe)));
       say('Блюдо добавлено отдельным списком');
       return;
-    case 'recipe-list-ai': {
-      document.querySelector('.recipe-add-menu[open]')?.removeAttribute('open');
-      const prompt=[
-        'Добавь 10 новых домашних рецептов для «Моей кухни».',
-        'Сверь кандидатов с моим списком ниже и с https://jealfe.github.io/moya-kuhnya/recipe-catalog.tsv — там могут быть новые блюда, ещё не загруженные на устройство.',
-        'Проверяй ID и смысл названий: похожие блюда под разными названиями считай дублями. Для проверки дублей используй эти два коротких списка.',
-        'Подготовь один JSON-набор по формату https://github.com/Jealfe/moya-kuhnya/blob/main/docs/recipes.md. Если доступна запись, сохрани его в новом файле в recipes-inbox ветки main. Иначе верни JSON для импорта.',
-        '',
-        'Рецепты на моём устройстве:',
-        recipeCatalogTsv(catalogItems())
-      ].join('\n');
-      try {await navigator.clipboard.writeText(prompt); say('Запрос со списком скопирован');}
-      catch {showDialog('Список для ИИ',area('copy',prompt,'readonly rows="12" aria-label="Запрос со списком рецептов"'));}
-      return;
-    }
     case 'export-options':
       document.querySelector('.recipe-add-menu[open]')?.removeAttribute('open');
       showDialog('Экспорт всех рецептов','<p class="muted">Встроенные в рецепты фото увеличивают размер файла.</p><div class="actions">'+

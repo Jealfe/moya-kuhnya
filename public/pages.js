@@ -61,7 +61,6 @@ export function catalog(recipes,filters,checkingGitHub) {
     '<summary class="btn quiet" aria-label="Действия с рецептами" title="Действия с рецептами"><span aria-hidden="true">⋯</span></summary><div class="panel recipe-add-actions">'+
     link('Новый рецепт','editor',{symbol:'plus'})+button('Импорт','import',{symbol:'upload'})+
     button(checkingGitHub?'Проверяем GitHub…':'Проверить GitHub','check-github',{disabled:checkingGitHub})+
-    button('Список для ИИ','recipe-list-ai')+
     button('Экспорт всех','export-options',{symbol:'download'})+'</div></details></div>'+
     '<form id="filters" class="panel filter-panel"><div class="search">'+icon('search')+input('query',filters.query,'type="search" aria-label="Поиск рецептов" placeholder="Поиск по блюдам и продуктам"')+'</div><div class="filter-selects">'+
     field('Категория',select('category',[['','Все'],...categories.map(category=>[category,category])],filters.category))+
