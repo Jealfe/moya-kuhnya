@@ -9,7 +9,6 @@
 | Банановые панкейки на овсяной муке | Jamie Saw | [Pexels](https://www.pexels.com/photo/pancakes-with-bananas-12964158/) — [лицензия Pexels](https://www.pexels.com/license/) |
 | Несладкая творожная запеканка с зеленью | Надежда Мустафаева | [Pexels](https://www.pexels.com/photo/cottage-cheese-casserole-on-plate-7803315/) — лицензия Pexels; фотография творожной запеканки использована как иллюстрация похожей выпечки |
 | Салат из огурцов и редиса с йогуртовой заправкой | Helen Brudna | [Pexels](https://www.pexels.com/photo/fresh-summer-salad-with-cucumbers-and-radishes-31930610/) — лицензия Pexels |
-| Салат из свёклы с апельсином и фетой | Laura Alessia | [Pexels](https://www.pexels.com/photo/close-up-of-a-beetroot-and-feta-cheese-salad-20792225/) — лицензия Pexels |
 | Куриный суп с рисом и овощами | Istvan Szabo | [Pexels](https://www.pexels.com/photo/chicken-soup-with-potatoes-and-carrots-10338451/) — лицензия Pexels |
 | Орзо со шпинатом и томатами в одной сковороде | Deodora333 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Орзо_со_спанаќ_и_фета.jpg) — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); изменён размер и формат |
 | Цветная капуста под сырной корочкой | Emma Mayo | [Pexels](https://www.pexels.com/photo/delicious-baked-cauliflower-dish-in-creamy-sauce-40303588/) — лицензия Pexels |
@@ -21,3 +20,7 @@
 | Паста с курицей и шампиньонами в сливочном соусе | Angus | [Pexels](https://www.pexels.com/photo/pasta-with-meat-and-mushrooms-17636472/) — лицензия Pexels |
 
 Для изображений Pexels авторство указано добровольно: лицензия разрешает бесплатное использование и изменение изображений в приложениях, не требуя указания автора.
+
+## Обновление от 2 декабря 2026 года
+
+Для трёх переработанных рецептов — «Лосось в сливочном соусе со шпинатом», «Турецкий чечевичный крем-суп с мятой» и «Салат с апельсином, авокадо и рукколой» — изображения сгенерированы в ChatGPT, обрезаны до отдельных кадров и встроены в JSON в формате WebP. Предыдущая фотография салата из свёклы заменена.
