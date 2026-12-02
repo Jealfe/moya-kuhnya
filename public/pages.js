@@ -61,7 +61,8 @@ export function catalog(recipes,filters,checkingGitHub) {
     '<summary class="btn quiet" aria-label="Действия с рецептами" title="Действия с рецептами"><span aria-hidden="true">⋯</span></summary><div class="panel recipe-add-actions">'+
     link('Новый рецепт','editor',{symbol:'plus'})+button('Импорт','import',{symbol:'upload'})+
     button(checkingGitHub?'Проверяем GitHub…':'Проверить GitHub','check-github',{disabled:checkingGitHub})+
-    button('Экспорт всех','export-all',{symbol:'download'})+'</div></details></div>'+
+    button('Список для ИИ','recipe-list-ai')+
+    button('Экспорт всех','export-options',{symbol:'download'})+'</div></details></div>'+
     '<form id="filters" class="panel filter-panel"><div class="search">'+icon('search')+input('query',filters.query,'type="search" aria-label="Поиск рецептов" placeholder="Поиск по блюдам и продуктам"')+'</div><div class="filter-selects">'+
     field('Категория',select('category',[['','Все'],...categories.map(category=>[category,category])],filters.category))+
     field('Сложность',select('difficulty',[['','Любая'],...[1,2,3,4,5].map(n=>[n,n+' / 5'])],filters.difficulty))+
@@ -105,6 +106,7 @@ export function recipePage(state,recipe,servings,preview=false,fromPantry=false,
   const favorite=state.favorites.includes(recipe.id);
   const planned=plannedIds(state).includes(recipe.id);
   const history=ordered(state.history.filter(entry=>entry.recipeId===recipe.id));
+  const lastCook=preview?null:history[0];
   const actions=preview?'':'<div class="recipe-actions">'+start(recipe)+'<div class="recipe-secondary">'+
     button('В список покупок','recipe-shop',{id:recipe.id,symbol:'shopping'})+
     button(planned?'Убрать из плана':'Запланировать','plan',{id:recipe.id,kind:planned?'active':''})+'</div></div>';
@@ -120,7 +122,8 @@ export function recipePage(state,recipe,servings,preview=false,fromPantry=false,
     '<button type="button" class="btn" data-do="portion-up" data-id="'+h(recipe.id)+'" aria-label="Увеличить число порций">+</button></div>'+
     '<small class="portion-error" id="portion-error" hidden>Введите целое число от 1 до 100.</small></div>';
   return top+'<section class="detail-top"><div class="recipe-cover">'+photo(recipe.image,recipe.name)+heart+'</div><div class="detail-copy"><div class="kicker">'+h(recipe.category)+'</div><h1>'+h(recipe.name)+'</h1><p class="lead">'+h(recipe.description)+'</p>'+
-    '<div class="pills"><span>'+icon('time')+' Подготовка '+recipe.prep+' мин</span><span>'+icon('time')+' Готовка '+recipe.cook+' мин</span><span>Сложность '+recipe.difficulty+'/5</span></div>'+actions+
+    '<div class="pills"><span>'+icon('time')+' Подготовка '+recipe.prep+' мин</span><span>'+icon('time')+' Готовка '+recipe.cook+' мин</span><span>Сложность '+recipe.difficulty+'/5</span></div>'+
+    (lastCook?'<p class="muted">Последняя готовка · <strong>'+(lastCook.minutes<1?'меньше минуты':h(formatNumber(lastCook.minutes))+' мин')+'</strong> · '+h(dateLabel(lastCook.at))+'</p>':'')+actions+
     (preview?'':
     field('Статус блюда',select('recipe-status',Object.entries(statusLabels),statusFor(state,recipe.id),'data-id="'+h(recipe.id)+'"')))+
     '</div></section>'+(preview?'':ai?.beforeCooking(recipe.id)??'')+'<div class="detail-body"><section class="panel padded"><div class="section-heading"><h2>Ингредиенты</h2>'+

@@ -1,6 +1,7 @@
 
 import { readdir, readFile } from 'node:fs/promises';
 import { parseRecipes, parseJsonText } from '../public/core.js';
+import { recipeCatalogTsv } from '../public/recipe-catalog.js';
 
 const json = async path => parseJsonText(await readFile(path,'utf8'));
 
@@ -19,8 +20,5 @@ export async function recipeCatalog() {
       if (!catalog.has(recipe.id)) catalog.set(recipe.id,recipe);
     }
   }
-  const cell = value => value.replace(/[\t\r\n]+/g,' ').trim();
-  return 'id\tназвание\tкатегория\n'+[...catalog.values()]
-    .sort((a,b)=>a.name.localeCompare(b.name,'ru') || a.id.localeCompare(b.id))
-    .map(({id,name,category})=>[id,name,category].map(cell).join('\t')).join('\n')+'\n';
+  return recipeCatalogTsv(catalog.values());
 }
