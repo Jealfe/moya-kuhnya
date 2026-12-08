@@ -1,4 +1,5 @@
 import { installSelectMenus } from './select-menus.js';
+import { kitchenAssistant } from './kitchen-assistant.js';
 import { createAi } from './ai-ui.js';
 import { isAndroid } from './native.js';
 import { makeBackup, readBackup } from './backup.js';
@@ -78,6 +79,17 @@ const route = () => (location.hash.startsWith('#/')?location.hash.slice(2):'home
 const navigate = (path) => { location.hash='/'+path; };
 const catalogItems = () => [...new Map([...builtins,...state.recipes].map(recipe=>[recipe.id,recipe])).values()];
 const findRecipe = id => catalogItems().find(recipe=>recipe.id===id);
+const assistant=kitchenAssistant({
+  showDialog, dialog, recipes:catalogItems, state:()=>state, schema:()=>recipeSchema,
+  validate:value=>parseRecipes(value,recipeSchema,exchange.bundle)[0],
+  save:async recipe=>change(current=>{
+    const name=value=>value.trim().toLocaleLowerCase('ru').replaceAll('ё','е');
+    if ([...builtins,...current.recipes].some(item=>item.id===recipe.id || name(item.name)===name(recipe.name))) throw Error('Такой рецепт уже есть в каталоге.');
+    if (current.recipes.length>=1000) throw Error('Локальный каталог заполнен.');
+    current.recipes.push(recipe);
+  },{backup:true}),
+  openRecipe:id=>{dialog.close();navigate('recipe/'+id);}
+});
 const getPortions = recipe => portions.get(recipe.id) ?? recipe.servings;
 function persistDraft(key,value) {
   if (value===null) delete drafts[key]; else drafts[key]=structuredClone(value);
@@ -809,6 +821,7 @@ document.addEventListener('click',event=>{
     actionMenu.open=false;
     actionMenu.querySelector('summary').focus();
   }
+  if (control.dataset.do.startsWith('assistant-')) {void assistant.action(control.dataset.do,control.dataset.id).catch(showError);return;}
   if (control.dataset.do.startsWith('ai-')) {void ai.action(control.dataset.do,control.dataset.id).catch(showError); return;}
   if (control.dataset.do==='check-github') void checkGitHub();
   else void run(()=>onAction(control.dataset.do,control.dataset.id));
@@ -933,6 +946,7 @@ document.addEventListener('submit',event=>{
   if (event.defaultPrevented) return;
   event.preventDefault();
   const form=event.target;
+  if (form.id==='assistant-form') {void assistant.ask(form);return;}
   if (form.id==='ai-step-form') {void ai.askStep(form);return;}
   if (form.id==='ai-settings') {void ai.save(form);return;}
   const data=new FormData(form);

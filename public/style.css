@@ -732,3 +732,10 @@ dialog.plan-sheet[open] {position:fixed;inset:auto 0 0;margin:0 auto;width:min(1
     to {--action-glow-strength:39%}
   }
 }
+
+.assistant-log {display:grid;gap:.7rem;max-height:49dvh;overflow:auto;overscroll-behavior:contain}
+.assistant-message {padding:.8rem 1rem;background:var(--raised);border-radius:12px;overflow-wrap:anywhere}
+.assistant-message.user {margin-left:9%;background:var(--surface);border:1px solid var(--line)}
+.assistant-message p {white-space:pre-line;margin:.4rem 0}
+#assistant-form {margin-top:.75rem}
+#assistant-form textarea {display:block;width:100%;box-sizing:border-box}

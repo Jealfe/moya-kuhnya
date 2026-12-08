@@ -1,3 +1,4 @@
+import { isAndroid as assistantAvailable } from './native.js';
 import { isAndroid } from './native.js';
 import { plannedIds, plannedServings, activity, amount, duration, formatNumber, ordered, remaining, scaled, shoppingSections, shoppingTotals, statistics, totalTime } from './core.js';
 import { matchesQuickFilters, preparationTasks, stepNote } from './cooking-extras.js';
@@ -16,7 +17,7 @@ export function home(state, recipes, featured) {
   const planned=plannedIds(state).map(id=>byId.get(id)).filter(Boolean);
   const mastered=recipes.filter(recipe=>statusFor(state,recipe.id)==='mastered').length;
   const resume=state.session ? '<section class="panel resume"><div><div class="kicker">Готовка в процессе</div><h2>'+h(state.session.recipe.name)+'</h2><p class="muted">'+(state.session.reporting?'Отчёт о приготовлении':'Шаг '+(state.session.step+1)+' из '+state.session.recipe.steps.length)+'</p></div>'+link('Продолжить готовку','cook',{kind:'primary',symbol:'arrow'})+'</section>' : '';
-  return '<div class="today">'+h(dateToday())+'</div>'+resume+
+  return '<div class="today">'+h(dateToday())+'</div>'+(assistantAvailable()?button('Спросить помощника','assistant-open',{kind:'inline-action',symbol:'spark'}):'')+resume+
     '<section class="hero"><div class="hero-copy"><div class="kicker">'+icon('spark')+' Блюдо дня</div><h1>Что приготовим<br>сегодня?</h1><p>'+h(featured.description)+'</p><div class="actions">'+link('Открыть рецепт','recipe/'+featured.id,{kind:'primary',symbol:'arrow'})+button('Другое блюдо','random',{kind:'ghost',symbol:'spark'})+'</div></div>'+
     '<a class="hero-art" href="#/recipe/'+h(featured.id)+'">'+(featured.image==='dish:0'?'<div class="photo"><img class="local-photo" src="./images/pilaf.jpg" alt=""></div>':photo(featured.image,featured.name))+'<span class="hero-caption"><strong>'+h(featured.name)+'</strong><small>'+icon('time')+' '+totalTime(featured)+' мин</small></span></a></section>'+
     '<section><div class="section-heading"><h2>Ваш прогресс</h2>'+link('В дневник','history',{kind:'inline-action',symbol:'arrow'})+'</div><div class="stats">'+stat('Приготовлений',stats.total,'bowl')+stat('Рецептов освоено',mastered,'check')+stat('Средняя оценка',stats.average?formatNumber(stats.average):'—','star')+'</div></section>'+

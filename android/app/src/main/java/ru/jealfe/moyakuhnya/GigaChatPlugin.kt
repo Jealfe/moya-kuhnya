@@ -77,6 +77,11 @@ class GigaChatPlugin : Plugin() {
         val models = client.models()
         statusObject().put("models", JSArray(models)).put("connected", true)
     }
+    @PluginMethod fun kitchenChat(call: PluginCall) = execute(call) {
+        val payload = call.getObject("payload") ?: throw GigaFailure("Отсутствует вопрос.")
+        if (payload.toString().length > 70000) throw GigaFailure("Слишком много данных для одного вопроса.")
+        JSObject().put("content", client.kitchenChat(payload, model, call.getString("mode") ?: "select"))
+    }
     @PluginMethod fun explainStep(call: PluginCall) = execute(call) {
         val payload = call.getObject("payload") ?: throw GigaFailure("Не передан шаг готовки.")
         if (payload.toString().length > 20_000) throw GigaFailure("Вопрос или шаг слишком длинный.")
