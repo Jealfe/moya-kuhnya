@@ -747,3 +747,5 @@ dialog.plan-sheet[open] {position:fixed;inset:auto 0 0;margin:0 auto;width:min(1
 .archive-list {list-style:none;padding:0;margin:0}
 .archive-list li {padding:.6rem 0;border-bottom:1px solid var(--line)}
 .archive-list strong {overflow-wrap:anywhere;min-width:0}
+
+.recipe-top-actions {display:flex;align-items:center;gap:.55rem}

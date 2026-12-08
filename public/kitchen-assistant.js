@@ -6,21 +6,35 @@ const normalize = text => String(text).toLowerCase().replaceAll('ё','е');
 const words = text => normalize(text).match(/[а-яa-z0-9]{3,}/g) || [];
 const clip = (text, size) => String(text ?? '').slice(0,size);
 
-export function shortlist(recipes,state,query) {
-  const tokens = [...new Set(words(query).map(word=>word.slice(0,5)))];
-  const latest = new Map();
+function inRange(value,min,max) {
+  return (min==null && max==null) || (Number.isFinite(value) && (min==null || value>=min) && (max==null || value<=max));
+}
+
+function qualifyingHistory(state,filters) {
+  const byId=new Map();
   for (const entry of state.history) {
-    if (!latest.has(entry.recipeId) || entry.at > latest.get(entry.recipeId).at) latest.set(entry.recipeId,entry);
+    if (!inRange(entry.rating,filters.minRating,filters.maxRating) ||
+        !inRange(entry.minutes,filters.minActual,filters.maxActual)) continue;
+    if (!byId.has(entry.recipeId)) byId.set(entry.recipeId,[]);
+    byId.get(entry.recipeId).push(entry);
   }
+  for (const entries of byId.values()) entries.sort((a,b)=>b.at-a.at);
+  return byId;
+}
+
+export function shortlist(recipes,state,query,filters={},history=qualifyingHistory(state,filters)) {
+  const tokens = [...new Set(words(query).map(word=>word.slice(0,5)))];
+  const needsAttempt=filters.cooked===true || [filters.minRating,filters.maxRating,filters.minActual,filters.maxActual].some(v=>v!=null);
+  recipes=recipes.filter(r=>(!needsAttempt || history.has(r.id)) && inRange(r.prep+r.cook,filters.minPlanned,filters.maxPlanned));
   return recipes.map(recipe=>{
-    const review=latest.get(recipe.id);
+    const review=history.get(recipe.id)?.[0];
     const products=recipe.ingredients.map(item=>item.name);
     const title=normalize(recipe.name);
     const searchable=normalize([recipe.category,...products,review?.good,review?.errors,review?.next].join(' '));
     const favorite=state.favorites.includes(recipe.id);
     const score=tokens.reduce((n,token)=>n+(title.includes(token)?8:0)+(searchable.includes(token)?2:0),0)
       +(review?1:0)+(favorite?1:0);
-    return {score,row:[recipe.id,recipe.name,recipe.category,recipe.prep+recipe.cook,clip(products.join(', '),150),review?.rating??null,favorite]};
+    return {score,row:[recipe.id,recipe.name,recipe.category,recipe.prep+recipe.cook,clip(products.join(', '),150),review?.rating||null,review?.minutes??null,favorite]};
   }).sort((a,b)=>b.score-a.score).slice(0,80).map(item=>item.row);
 }
 
@@ -28,12 +42,33 @@ function details(recipe,history) {
   const reviews=history.filter(entry=>entry.recipeId===recipe.id).sort((a,b)=>b.at-a.at).slice(0,4)
     .map(({at,rating,minutes,good,errors,next})=>({at,rating,minutes,good:clip(good,300),errors:clip(errors,300),next:clip(next,300)}));
   return {id:recipe.id,name:recipe.name,servings:recipe.servings,prep:recipe.prep,cook:recipe.cook,
-    ingredients:recipe.ingredients.slice(0,40).map(({name,quantity,unit})=>[clip(name,90),quantity,unit]),
-    steps:recipe.steps.slice(0,16).map(step=>clip(step.instruction,300)),reviews};
+    ingredients:recipe.ingredients.map(({name,quantity,unit})=>[name,quantity,unit]),
+    steps:[],stepCount:recipe.steps.length,reviews};
+}
+
+// Allocate the remaining request space to whole steps. Explicitly selected steps go first.
+function includeSteps(payload,recipes,preferred,question) {
+  const tokens=words(question).map(word=>word.slice(0,5));
+  const candidates=recipes.flatMap((recipe,index)=>recipe.steps.map((step,i)=>{
+    const text=normalize([step.title,step.instruction].join(' '));
+    const priority=(preferred.includes(i+1)?10000:0)+tokens.filter(word=>text.includes(word)).length;
+    const {title,instruction,temperature,ready,parallel,timers}=step;
+    return {index,priority,step:{number:i+1,title,instruction,temperature,ready,parallel,timers}};
+  })).sort((a,b)=>b.priority-a.priority || a.step.number-b.step.number);
+  let remaining=64000-JSON.stringify(payload).length;
+  for (const item of candidates) {
+    const size=JSON.stringify(item.step).length+1;
+    if (size>remaining) continue;
+    payload.recipes[item.index].steps.push(item.step);
+    remaining-=size;
+  }
+  for (const item of payload.recipes) item.steps.sort((a,b)=>a.number-b.number);
 }
 
 export function kitchenAssistant({showDialog,dialog,recipes,state,schema,validate,save,openRecipe}) {
-  const messages=[];
+  const sessions=new Map();
+  let scope='', messages=[];
+  sessions.set(scope,messages);
   let busy=false, error='', input='';
   const visible=()=>dialog.open && dialog.querySelector('#assistant-form');
   const recipeButton=recipe=>button(recipe.name,'assistant-recipe',{id:recipe.id,kind:'inline-action',symbol:'arrow'});
@@ -49,7 +84,7 @@ export function kitchenAssistant({showDialog,dialog,recipes,state,schema,validat
       return '<article class="assistant-message '+msg.role+'"><strong>'+(msg.role==='user'?'Вы':'Помощник')+'</strong><p>'+h(msg.text)+'</p>'+
         (msg.ids||[]).map(id=>byId.get(id)).filter(Boolean).map(recipeButton).join('')+preview+'</article>';
     }).join('');
-    showDialog('Помощник на кухне','<section class="assistant-log" aria-live="polite">'+conversation+'</section>'+
+    showDialog('Помощник на кухне',(scope?'<p class="muted">Рецепт · '+h(byId.get(scope)?.name??scope)+'</p>':'')+'<section class="assistant-log" aria-live="polite">'+conversation+'</section>'+
       (!messages.length?'<p>Спросите о блюде из каталога, о прошлой готовке или попросите составить новый рецепт.</p>':'')+
       '<form id="assistant-form" class="form-stack"><label>Ваш вопрос<textarea name="question" required maxlength="1500" rows="2" '+(busy?'disabled':'')+'>'+h(input)+'</textarea></label>'+
       '<small class="muted">GigaChat получит вопрос и подходящие данные из рецептов и дневника.</small>'+
@@ -68,21 +103,40 @@ export function kitchenAssistant({showDialog,dialog,recipes,state,schema,validat
       const plugin=nativePlugin('GigaChat');
       const request=async(mode,payload)=>parseJsonText((await plugin.kitchenChat({mode,payload})).content);
       const all=recipes(), current=state();
-      const catalog=shortlist(all,current,question+' '+thread.map(m=>[m.text,m.dish,m.ids].join(' ')).join(' '));
-      const selected=await request('select',{question,thread,columns:['id','название','категория','минуты','продукты','оценка','избранное'],catalog});
-      const ids=new Set(Array.isArray(selected?.ids)?selected.ids.slice(0,4):[]);
-      const items=all.filter(recipe=>ids.has(recipe.id)).map(recipe=>details(recipe,current.history));
+      const pinned=scope?all.find(r=>r.id===scope):null;
+      if (scope && !pinned) throw Error('Блюдо больше не доступно в каталоге.');
+      const filters=pinned?{}:await request('filters',{question,thread});
+      if (!filters || typeof filters!=='object' || Array.isArray(filters)) throw Error('Не удалось понять условия поиска. Уточните вопрос.');
+      for (const key of ['minRating','maxRating','minActual','maxActual','minPlanned','maxPlanned']) {
+        if (filters[key]!=null && (!Number.isFinite(filters[key]) || filters[key]<0)) throw Error('Не удалось разобрать оценку или время. Уточните вопрос.');
+      }
+      const history=qualifyingHistory(current,filters);
+      const catalog=shortlist(pinned?[pinned]:all,current,[question,filters.keywords].join(' '),filters,history);
+      const selected=await request('select',{question,thread,filters,columns:['id','название','категория','минуты по рецепту','продукты','оценка попытки','фактические минуты той же попытки','избранное'],catalog,
+        stepTitles:pinned?.steps.map((s,i)=>[i+1,s.title])});
+      const candidates=new Set(catalog.map(row=>row[0]));
+      const ids=new Set(pinned?[pinned.id]:(Array.isArray(selected?.ids)?selected.ids:[]).filter(id=>candidates.has(id)).slice(0,4));
+      const chosen=all.filter(recipe=>ids.has(recipe.id));
+      const items=chosen.map(recipe=>details(recipe,history.get(recipe.id)??[]));
       if (selected?.create===true) {
         const previous=messages.slice(0,-1).findLast(msg=>msg.draft)?.draft;
-        const value=await request('draft',{question,thread,similar:items.map(item=>item.name),previous:previous?details(previous,[]):undefined,
-          categories:[...new Set(all.map(recipe=>recipe.category))],schema:schema()});
+        const payload={question,thread,similar:items.map(item=>item.name),categories:[...new Set(all.map(recipe=>recipe.category))],schema:schema(),
+          recipes:previous?[details(previous,[])]:[]};
+        if (previous) includeSteps(payload,[previous],[],question);
+        if (pinned && !previous) {
+          payload.recipes=items;
+          includeSteps(payload,chosen,Array.isArray(selected.stepNumbers)?selected.stepNumbers:[],question);
+        }
+        const value=await request('draft',payload);
         if (!value?.id || value.image) throw Error('Помощник вернул неподходящий черновик. Повторите запрос.');
         const draft=validate(value);
         const existing=all.find(r=>r.id===draft.id || normalize(r.name.trim())===normalize(draft.name.trim()));
         messages.push(existing?{role:'assistant',text:'Такое блюдо уже есть в каталоге.',ids:[existing.id]}:
           {role:'assistant',text:'Проверьте рецепт перед добавлением.',draft});
       } else {
-        const answer=await request('answer',{question,thread,recipes:items});
+        const payload={question,thread,filters,recipes:items};
+        includeSteps(payload,chosen,Array.isArray(selected?.stepNumbers)?selected.stepNumbers:[],question);
+        const answer=await request('answer',payload);
         if (typeof answer?.text!=='string' || !answer.text.trim()) throw Error('Помощник вернул пустой ответ.');
         messages.push({role:'assistant',text:answer.text,ids:[...new Set(Array.isArray(answer.ids)?answer.ids:[])].filter(id=>ids.has(id))});
       }
@@ -90,7 +144,16 @@ export function kitchenAssistant({showDialog,dialog,recipes,state,schema,validat
     finally { busy=false; if (visible()) draw(); }
   }
   async function action(name,id) {
-    if (name==='assistant-open') {draw();return;}
+    if (name==='assistant-open') {
+      const next=id||'';
+      if (scope!==next) {
+        if (busy) throw Error('Дождитесь ответа на текущий вопрос.');
+        scope=next;input='';error='';
+        if (!sessions.has(scope)) sessions.set(scope,[]);
+        messages=sessions.get(scope);
+      }
+      draw();return;
+    }
     if (name==='assistant-recipe') {openRecipe(id);return;}
     const msg=messages[Number(id)];
     if (name!=='assistant-save' || busy || !msg?.draft || msg.saved) return;
