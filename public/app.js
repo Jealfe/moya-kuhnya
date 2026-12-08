@@ -77,8 +77,12 @@ const ai=createAi({getState:()=>state,findRecipe:id=>findRecipe(id),change:mutat
 
 const route = () => (location.hash.startsWith('#/')?location.hash.slice(2):'home').split('/');
 const navigate = (path) => { location.hash='/'+path; };
-const catalogItems = () => [...new Map([...builtins,...state.recipes].map(recipe=>[recipe.id,recipe])).values()];
-const findRecipe = id => catalogItems().find(recipe=>recipe.id===id);
+const allRecipes = () => [...new Map([...builtins,...state.recipes].map(recipe=>[recipe.id,recipe])).values()];
+const catalogItems = () => {
+  const archived=new Set(state.archivedRecipeIds);
+  return allRecipes().filter(recipe=>!archived.has(recipe.id));
+};
+const findRecipe = id => allRecipes().find(recipe=>recipe.id===id);
 const assistant=kitchenAssistant({
   showDialog, dialog, recipes:catalogItems, state:()=>state, schema:()=>recipeSchema,
   validate:value=>parseRecipes(value,recipeSchema,exchange.bundle)[0],
@@ -116,6 +120,13 @@ function showDialog(title,content,{sheet=false}={}) {
   dialog.classList.toggle('plan-sheet',sheet);
   dialog.innerHTML='<div class="dialog-heading"><h2 id="dialog-title">'+h(title)+'</h2>'+closeControl('data-do="dialog-close"')+'</div>'+content;
   if (!dialog.open) dialog.showModal();
+}
+function showArchive() {
+  const lookup=new Map(allRecipes().map(recipe=>[recipe.id,recipe.name]));
+  const ids=state.archivedRecipeIds??[];
+  showDialog('Архив рецептов',ids.length?'<ul class="archive-list">'+ids.map(id=>
+    '<li><strong>'+h(lookup.get(id)??id)+'</strong>'+button('Восстановить','archive-restore',{id,kind:'inline-action'})+'</li>'
+  ).join('')+'</ul>':'<p class="muted">Архив пуст. Переместить сюда блюдо можно через меню ⋯ в рецепте.</p>');
 }
 const planRecipes = () => {
   const recipes=new Map(catalogItems().map(recipe=>[recipe.id,recipe]));
@@ -183,12 +194,14 @@ function render({focus=false}={}) {
     '<a href="#/'+value+'" '+(value===tab?'aria-current="page"':'')+'>'+icon(value)+'<span>'+label+'</span></a>').join('')+'</div>';
   const unavailable = () => empty('Рецепт не найден','Откройте каталог, чтобы выбрать другое блюдо.',link('К рецептам','recipes',{kind:'primary'}));
   switch(page) {
-    case 'home': main.innerHTML=home(state,recipes,findRecipe(featuredId) ?? recipes[0]); break;
+    case 'home': main.innerHTML=home(state,recipes,recipes.find(recipe=>recipe.id===featuredId) ?? recipes[0]); break;
     case 'recipes':
       main.innerHTML=catalog(recipes,filters,checkingGitHub);
       catalogResults(state,recipes,filters);
       break;
-    case 'recipe': main.innerHTML=recipe?recipePage(state,recipe,getPortions(recipe),false,origin==='from-pantry',ai):unavailable(); break;
+    case 'recipe': main.innerHTML=recipe && state.archivedRecipeIds?.includes(id)
+      ? '<div class="section-heading"><span>Рецепт в архиве</span>'+button('Восстановить','archive-restore',{id})+'</div>'+recipePage(state,recipe,recipe.servings,true)
+      :recipe?recipePage(state,recipe,getPortions(recipe),false,origin==='from-pantry',ai):unavailable(); break;
     case 'editor':
       if (id && !recipe) { main.innerHTML=unavailable(); break; }
       if (draftKey!==(id??'')) {
@@ -382,7 +395,7 @@ function fileDialog(kind) {
     '<div class="error-list" data-import-error role="alert" hidden></div><button class="btn primary">Проверить текст</button></form><hr class="import-divider">'+fileForm+'</div>');
 }
 function importPreview(rows) {
-  const seen=new Set(catalogItems().map(recipe=>recipe.id));
+  const seen=new Set(allRecipes().map(recipe=>recipe.id));
   showDialog('Предпросмотр импорта','<form class="form-stack" id="import-confirm"><div class="import-list">'+rows.map((recipe,index)=>{
     const duplicate=seen.has(recipe.id);
     seen.add(recipe.id);
@@ -565,6 +578,27 @@ async function onAction(action,id) {
     }
     case 'start': if (validPortions(id)) await startCooking(id); return;
     case 'start-replace': await startCooking(id,true); return;
+    case 'archive-list':
+      showArchive();
+      return;
+    case 'archive-request':
+      if (recipe) confirmAction('Переместить в архив?', '«'+recipe.name+'» исчезнет из каталога и плана. Вернуть блюдо можно в настройках.', 'В архив','archive-confirm',id);
+      return;
+    case 'archive-confirm':
+      if (!recipe) return;
+      await change(current=>{
+        current.archivedRecipeIds=[...new Set([...(current.archivedRecipeIds??[]),id])];
+        removePlannedRecipe(current,id);
+      },{backup:true});
+      dialog.close();
+      navigate('recipes');
+      say('Рецепт перемещён в архив');
+      return;
+    case 'archive-restore':
+      await change(current=>{current.archivedRecipeIds=(current.archivedRecipeIds??[]).filter(value=>value!==id);},{backup:true});
+      if (dialog.open) showArchive();
+      say('Рецепт возвращён в каталог');
+      break;
     case 'random': {
       chooseFeatured(featuredId);
       break;

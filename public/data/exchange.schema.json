@@ -551,6 +551,11 @@
               "minItems": 0,
               "maxItems": 1000
             },
+            "archivedRecipeIds": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+              "uniqueItems": true
+            },
             "favorites": {
               "type": "array",
               "items": {

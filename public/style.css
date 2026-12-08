@@ -739,3 +739,11 @@ dialog.plan-sheet[open] {position:fixed;inset:auto 0 0;margin:0 auto;width:min(1
 .assistant-message p {white-space:pre-line;margin:.4rem 0}
 #assistant-form {margin-top:.75rem}
 #assistant-form textarea {display:block;width:100%;box-sizing:border-box}
+
+.home-date-row,.archive-list li {display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.assistant-emblem {display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:15px;color:var(--olive);border:1px solid var(--line);background:linear-gradient(145deg,var(--raised),var(--surface));cursor:pointer}
+.assistant-emblem svg {width:35px;height:35px}
+.assistant-emblem:active {transform:scale(.96)}
+.archive-list {list-style:none;padding:0;margin:0}
+.archive-list li {padding:.6rem 0;border-bottom:1px solid var(--line)}
+.archive-list strong {overflow-wrap:anywhere;min-width:0}

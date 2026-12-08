@@ -1,4 +1,3 @@
-import { isAndroid as assistantAvailable } from './native.js';
 import { isAndroid } from './native.js';
 import { plannedIds, plannedServings, activity, amount, duration, formatNumber, ordered, remaining, scaled, shoppingSections, shoppingTotals, statistics, totalTime } from './core.js';
 import { matchesQuickFilters, preparationTasks, stepNote } from './cooking-extras.js';
@@ -17,9 +16,11 @@ export function home(state, recipes, featured) {
   const planned=plannedIds(state).map(id=>byId.get(id)).filter(Boolean);
   const mastered=recipes.filter(recipe=>statusFor(state,recipe.id)==='mastered').length;
   const resume=state.session ? '<section class="panel resume"><div><div class="kicker">Готовка в процессе</div><h2>'+h(state.session.recipe.name)+'</h2><p class="muted">'+(state.session.reporting?'Отчёт о приготовлении':'Шаг '+(state.session.step+1)+' из '+state.session.recipe.steps.length)+'</p></div>'+link('Продолжить готовку','cook',{kind:'primary',symbol:'arrow'})+'</section>' : '';
-  return '<div class="today">'+h(dateToday())+'</div>'+(assistantAvailable()?button('Спросить помощника','assistant-open',{kind:'inline-action',symbol:'spark'}):'')+resume+
-    '<section class="hero"><div class="hero-copy"><div class="kicker">'+icon('spark')+' Блюдо дня</div><h1>Что приготовим<br>сегодня?</h1><p>'+h(featured.description)+'</p><div class="actions">'+link('Открыть рецепт','recipe/'+featured.id,{kind:'primary',symbol:'arrow'})+button('Другое блюдо','random',{kind:'ghost',symbol:'spark'})+'</div></div>'+
-    '<a class="hero-art" href="#/recipe/'+h(featured.id)+'">'+(featured.image==='dish:0'?'<div class="photo"><img class="local-photo" src="./images/pilaf.jpg" alt=""></div>':photo(featured.image,featured.name))+'<span class="hero-caption"><strong>'+h(featured.name)+'</strong><small>'+icon('time')+' '+totalTime(featured)+' мин</small></span></a></section>'+
+  const assistant=isAndroid()?'<button type="button" class="assistant-emblem" data-do="assistant-open" aria-label="Спросить помощника" title="Спросить помощника">'+
+    '<svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M8 22a12 12 0 0 1 24 0M5 23.5h30l-3 3H13l-6 5 1-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="9" r="2" fill="currentColor"/><path d="m31 4 1.2 3.4L36 9l-3.8 1.4L31 14l-1.3-3.6L26 9l3.7-1.6Z" fill="currentColor"/></svg></button>':'';
+  return '<div class="home-date-row"><div class="today">'+h(dateToday())+'</div>'+assistant+'</div>'+resume+
+    (featured?'<section class="hero"><div class="hero-copy"><div class="kicker">'+icon('spark')+' Блюдо дня</div><h1>Что приготовим<br>сегодня?</h1><p>'+h(featured.description)+'</p><div class="actions">'+link('Открыть рецепт','recipe/'+featured.id,{kind:'primary',symbol:'arrow'})+button('Другое блюдо','random',{kind:'ghost',symbol:'spark'})+'</div></div>'+
+    '<a class="hero-art" href="#/recipe/'+h(featured.id)+'">'+(featured.image==='dish:0'?'<div class="photo"><img class="local-photo" src="./images/pilaf.jpg" alt=""></div>':photo(featured.image,featured.name))+'<span class="hero-caption"><strong>'+h(featured.name)+'</strong><small>'+icon('time')+' '+totalTime(featured)+' мин</small></span></a></section>':empty('Каталог пуст','Добавьте рецепт или восстановите блюдо из архива.',button('Архив рецептов','archive-list')))+
     '<section><div class="section-heading"><h2>Ваш прогресс</h2>'+link('В дневник','history',{kind:'inline-action',symbol:'arrow'})+'</div><div class="stats">'+stat('Приготовлений',stats.total,'bowl')+stat('Рецептов освоено',mastered,'check')+stat('Средняя оценка',stats.average?formatNumber(stats.average):'—','star')+'</div></section>'+
     '<section class="duo home-summary"><div class="panel home-last"><div class="home-summary-heading"><div class="kicker">Последнее блюдо</div>'+
     (latest?link('В историю','history/'+h(latest.recipeId),{kind:'inline-action',symbol:'history'}):'')+'</div>'+
@@ -115,7 +116,7 @@ export function recipePage(state,recipe,servings,preview=false,fromPantry=false,
   const top=preview?'':'<div class="recipe-topbar">'+link(fromPantry?'К подборке':'Все рецепты',
     fromPantry?'recipes/pantry-results':'recipes',{kind:'inline-action',symbol:'back'})+
     '<details class="recipe-add-menu detail-menu"><summary class="btn quiet" aria-label="Действия с рецептом"><span aria-hidden="true">⋯</span></summary>'+
-    '<div class="panel recipe-add-actions">'+link('Редактировать рецепт','editor/'+recipe.id)+'</div></details></div>';
+    '<div class="panel recipe-add-actions">'+link('Редактировать рецепт','editor/'+recipe.id)+button('Переместить в архив','archive-request',{id:recipe.id})+'</div></details></div>';
   const portionControl='<div class="portion-control">'+
     field('Порций',input('servings',servings,'type="number" min="1" max="100" required inputmode="numeric" aria-describedby="portion-error" data-id="'+h(recipe.id)+'"'))+
     '<div class="portion-buttons"><button type="button" class="btn" data-do="portion-down" data-id="'+h(recipe.id)+'" aria-label="Уменьшить число порций">−</button>'+
@@ -299,7 +300,7 @@ export function settingsPage(state,{section,offline,install,ai,timers,autoBackup
     default:
       content='<section class="panel padded form-stack"><h2>Оформление</h2>'+
         field('Тема',select('theme',[['dark','Тёмная'],['light','Светлая'],['atlas','Атлас']],state.settings.theme))+'</section>'+
-        '<section class="panel padded form-stack"><h2>Установка и офлайн</h2><p>'+h(offline)+'</p>'+
+        button('Архив рецептов · '+(state.archivedRecipeIds?.length??0),'archive-list',{symbol:'history'})+'<section class="panel padded form-stack"><h2>Установка и офлайн</h2><p>'+h(offline)+'</p>'+
         (isAndroid()?'':install?button('Установить приложение','install',{kind:'primary'}):
           '<p class="muted">В Chrome на Android откройте меню ⋮ и выберите установку или добавление на главный экран.</p>')+'</section>';
   }
