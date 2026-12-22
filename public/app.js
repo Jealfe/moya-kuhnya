@@ -8,7 +8,7 @@ import { plannedIds, removePlannedRecipe, addPlanShopping, addShoppingBatch, amo
 import { preparationTasks, reminderTime, stepNote, stepNoteKey } from './cooking-extras.js';
 import { openStorage } from './storage.js';
 import { createPantry, pantryMode } from './pantry-ui.js';
-import { addInboxRecipes, readRecipeInbox } from './inbox.js';
+import { addInboxRecipes, prepareInboxRecipes, readRecipeInbox, resolveInboxConflicts } from './inbox.js';
 import { area, button, clock, closeControl, dateLabel, empty, field, foodList, h, icon, input, link, photo, readJson, readPhoto, saveFile, select } from './ui.js';
 import { catalog, catalogMatches, catalogResults, cookPage, dishCount, goalLabels, historyPage, home, planSheet, planShoppingLabel, recipePage, reportPage, settingsPage, shoppingPage, timerCard } from './pages.js';
 import { captureDraft, editor, groups, newRecipe, updateDraft } from './editor.js';
@@ -28,7 +28,7 @@ const filters={...defaultFilters};
 const portions=new Map();
 let state, storage, builtins, recipeSchema, exchange, featuredId;
 let pantry, drafts, deletedBatch=null, checkingGitHub=false;
-let draft=null, draftKey=null, period='week', importRows=null, restoreData=null;
+let draft=null, draftKey=null, period='week', importRows=null, restoreData=null, syncConflicts=null;
 let installEvent, workerRegistration, wakeLock, wakePending=false, audio, noticeTimeout, working=false;
 let pendingUpdate=false, offlineReady=isAndroid(), timerSignature='';
 const announced=new Set();
@@ -405,6 +405,25 @@ function importPreview(rows) {
     button('Отмена','dialog-close',{kind:'inline-action',symbol:'back'})+'</div></form>');
 }
 
+function syncConflictPreview(conflicts,details,issues) {
+  syncConflicts=conflicts;
+  const list=issues.slice(0,12).map(({name,message})=>'<li>'+h(name)+' — '+h(message)+'</li>').join('');
+  showDialog('Обновления рецептов','<p>'+h(details)+'</p><p>Для этих блюд есть твоя версия и новое обновление GitHub. Выбери, что сохранить.</p>'+
+    '<form class="form-stack" id="sync-conflicts"><div class="import-list">'+conflicts.map(({id,local,recipe},index)=>
+      '<section class="panel padded form-stack"><h3>'+h(local.name)+'</h3><p class="muted">Твоя версия: '+h(local.name)+' · '+local.ingredients.length+' ингредиентов · '+local.steps.length+' шагов</p>'+
+      '<p class="muted">GitHub: '+h(recipe.name)+' · '+recipe.ingredients.length+' ингредиентов · '+recipe.steps.length+' шагов</p>'+
+      '<details><summary>Посмотреть обе версии</summary>'+
+      '<h4>Твоя версия</h4>'+syncRecipeSummary(local)+'<h4>Из GitHub</h4>'+syncRecipeSummary(recipe)+'</details>'+
+      field('Действие',select('sync-'+index,[['keep','Оставить мою версию'],['replace','Обновить из GitHub'],['copy','Сохранить обе версии']],'keep'))+'</section>').join('')+
+      '</div><p class="muted">Если сохранить обе, твоя версия останется связана с дневником, избранным и планом, а новая появится отдельным блюдом.</p>'+
+      (issues.length?'<p>Файлов с ошибками: '+issues.length+'.</p><ul class="error-list">'+list+'</ul>':'')+
+      '<div class="actions"><button class="btn primary">Применить выбранное</button>'+button('Решить позже','dialog-close',{kind:'inline-action'})+'</div></form>');
+}
+function syncRecipeSummary(recipe) {
+  return photo(recipe.image,recipe.name)+'<p>'+h(recipe.description)+'</p><p>Порций: '+recipe.servings+' · Время: '+(recipe.prep+recipe.cook)+' мин.</p>'+
+    '<ul>'+recipe.ingredients.map(item=>'<li>'+h(item.name)+' — '+h(item.quantity)+' '+h(item.unit)+'</li>').join('')+'</ul>'+
+    '<ol>'+recipe.steps.map(step=>'<li>'+h(step.title)+' — '+h(step.instruction??'')+(step.temperature?' · '+h(step.temperature):'')+(step.ready?' · '+h(step.ready):'')+'</li>').join('')+'</ol>';
+}
 function updateGitHubButton() {
   const control=document.querySelector('[data-do="check-github"]');
   if (!control) return;
@@ -418,21 +437,28 @@ async function checkGitHub() {
   updateGitHubButton();
   try {
     const {recipes,issues}=await readRecipeInbox(recipeSchema,exchange.bundle);
-    let result={added:0,existing:0,overLimit:0};
-    if (recipes.length) await change(current=>{result=addInboxRecipes(current,builtins,recipes);});
+    let result={added:0,updated:0,protected:0,overLimit:0,conflicts:[]};
+    if (recipes.length) {
+      const prepared=await prepareInboxRecipes(state,recipes);
+      await change(current=>{result=addInboxRecipes(current,builtins,prepared);},{backup:true});
+    }
     if (route()[0]==='recipes') {
       catalogResults(state,catalogItems(),filters);
     }
     const details=[
       result.added?'Добавлено новых рецептов: '+result.added+'.':'',
       result.updated?'Обновлено существующих рецептов: '+result.updated+'.':'',
-      !result.added&&!result.updated&&!result.overLimit?'Все рецепты уже актуальны.':'',
+      result.protected?'Сохранено личных версий: '+result.protected+'.':'',
+      result.conflicts.length?'Нужен выбор для рецептов: '+result.conflicts.length+'.':'',
+      !result.added&&!result.updated&&!result.protected&&!result.overLimit&&!result.conflicts.length?'Все рецепты уже актуальны.':'',
       result.overLimit?'Не добавлено из-за лимита каталога: '+result.overLimit+'.':''
     ].filter(Boolean).join(' ');
-    if (issues.length && route()[0]==='recipes' && !dialog.open && !pantryDialog.open) {
+    if (result.conflicts.length && route()[0]==='recipes' && !dialog.open && !pantryDialog.open) {
+      syncConflictPreview(result.conflicts,details,issues);
+    } else if (issues.length && route()[0]==='recipes' && !dialog.open && !pantryDialog.open) {
       const list=issues.slice(0,12).map(({name,message})=>'<li>'+h(name)+' — '+h(message)+'</li>').join('');
       showDialog('Проверка GitHub','<p>'+h(details)+'</p><p>Файлов с ошибками: '+issues.length+'.</p><ul class="error-list">'+list+'</ul>');
-    } else say(details+(issues.length?' Файлов с ошибками: '+issues.length+'.':''));
+    } else say(details+(result.conflicts.length?' Откройте рецепты и повторите проверку для выбора.':'')+(issues.length?' Файлов с ошибками: '+issues.length+'.':''));
   } catch(error) {
     say(error.message || 'Не удалось проверить GitHub.');
   } finally {
@@ -1077,6 +1103,18 @@ document.addEventListener('submit',event=>{
         importPreview(importRows);
         return;
       }
+      case 'sync-conflicts': {
+        const conflicts=syncConflicts;
+        if (!conflicts) return;
+        const choices=new Map(conflicts.map((conflict,index)=>[conflict.id,data.get('sync-'+index)]));
+        let result;
+        await change(current=>{result=resolveInboxConflicts(current,builtins,conflicts,choices,uid);},{backup:true});
+        syncConflicts=null;
+        dialog.close();
+        say('Обновлено: '+result.updated+' · Оставлено своих: '+result.kept+' · Копий: '+result.copied);
+        render();
+        return;
+      }
       case 'import-confirm': {
         const rows=importRows;
         if (!rows) return;
@@ -1201,7 +1239,7 @@ document.addEventListener('visibilitychange',()=>{
     void syncTimerNotifications().then(()=>{if (route()[0]==='settings') softRender();});
   }
 });
-dialog.addEventListener('close',()=>{restoreData=null;importRows=null;});
+dialog.addEventListener('close',()=>{restoreData=null;importRows=null;syncConflicts=null;});
 installSelectMenus();
 setInterval(tick,250);
 try {

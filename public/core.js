@@ -109,6 +109,7 @@ export function parseBackup(value,schema,legacySchema) {
   if (new Set(servingIds).size!==servingIds.length || servingIds.some(id=>!planned.has(id))) {
     errors.push('$.data.planServings — порции должны соответствовать блюдам в плане');
   }
+  if (new Set((data.recipeSync??[]).map(item=>item.id)).size!==(data.recipeSync??[]).length) errors.push('$.data.recipeSync — повторяются ID');
   const noteKeys=(data.stepNotes??[]).map(note=>JSON.stringify([note.recipeId,note.stepKey]));
   if (new Set(noteKeys).size!==noteKeys.length) errors.push('$.data.stepNotes — повторяются заметки к шагу');
   const pending=new Set(data.history.filter(entry=>entry.pending).map(entry=>entry.id));
